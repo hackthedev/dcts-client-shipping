@@ -519,6 +519,8 @@ async function renderChat(chatId, customChatObject = null) {
                 }
             },
             onSend: async (html) => {
+                if (isEditorEmpty(editor)) return;
+
                 let messageResult = await sendMessage(html, activeChat.publicKey, chatHost, {
                     customTimestamp: new Date().getTime(),
                 });
@@ -537,7 +539,7 @@ async function renderChat(chatId, customChatObject = null) {
                         if(icon) existingChat.icon = icon;
                         if(name) existingChat.title = name;
                         if(banner) existingChat.banner = banner;
-                        existingChat.lastRead = new Date().getTime() + 60_000; // just to be sure to not show a unread indicator on sending
+                        existingChat.lastRead = new Date().getTime();
 
                         await Client().SaveChat(targetData.gid, existingChat);
                     }
@@ -548,6 +550,7 @@ async function renderChat(chatId, customChatObject = null) {
         });
 
         initUploadDragAndDrop(chatId);
+        addChatSendButton(editor);
     }
 
     await renderInboxElementsInChat(activeChat, true);
@@ -562,7 +565,48 @@ async function renderChat(chatId, customChatObject = null) {
     setChatEntryBadgeCount(chatId, 0)
     setUnreadChatsInNav()
     hideHeader();
+
+    if (MobilePanel.isMobile()) {
+        if (history.state?.dctsChat) history.replaceState({ dctsChat: chatId }, "");
+        else history.pushState({ dctsChat: chatId }, "");
+    }
 }
+
+function isEditorEmpty(editor) {
+    let quill = editor?.quill;
+    if (!quill) return true;
+    let hasMedia = !!quill.root.querySelector("img, video, iframe");
+    return quill.getText().trim().length === 0 && !hasMedia;
+}
+
+function addChatSendButton(editor) {
+    let container = document.querySelector(".message-page-container .chat-content .editor-container");
+    if (!container || container.querySelector(".chat-send-button")) return;
+
+    let button = document.createElement("button");
+    button.type = "button";
+    button.className = "chat-send-button";
+    button.title = "Send";
+    button.setAttribute("aria-label", "Send");
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6v6.5l12.6 1.9-12.6 1.9z"/></svg>`;
+
+    button.addEventListener("pointerdown", e => e.preventDefault());
+    button.addEventListener("click", () => {
+        if (isEditorEmpty(editor)) return;
+        editor.onSend?.(editor.getHTML());
+    });
+
+    container.appendChild(button);
+}
+
+function closeChatView() {
+    if (history.state?.dctsChat) return history.back();
+    loadMessages();
+}
+
+window.addEventListener("popstate", () => {
+    if (getChatContentElement()?.querySelector(".header")) loadMessages();
+});
 
 function renderSystemDateInChat(chatId, timestamp, element = null, renderTop = false){
     if(!chatId) throw new Error("Cant show system date as chatid is missing!")
@@ -713,7 +757,7 @@ async function renderUserMessage({
 
         await Client().ShowNotification({
             title,
-            text: ChatTools.Sanitize.stripHTML(decryptedMessageText ?? ""),
+            text: new DOMParser().parseFromString(String(decryptedMessageText ?? ""), "text/html").body.textContent.replace(/\s+/g, " ").trim(),
             icon: ChatTools.Sanitize.stripHTML(authorInfo?.icon ?? null),
         })
 
@@ -850,7 +894,7 @@ async function setChatHeader(chat) {
     getChatContentElement().innerHTML =
         `
         <div class="header" data-gid="${ChatTools.Sanitize.stripHTML(chatGid)}">
-            <span class="back" onclick="loadMessages()">${Icon.display("back")}</span>
+            <span class="back" onclick="closeChatView()">${Icon.display("back")}</span>
             <div class="icon" ${openProfileAction} style="background-image: url('${ChatTools.Sanitize.stripHTML(chatIcon)}')"></div>
             <h1 ${openProfileAction}>${ChatTools.Sanitize.forRender(ChatTools.Sanitize.truncateText(chatTitle, 30))}</h1>
         </div>`;
@@ -906,8 +950,7 @@ async function updateChatProfileData(host, gid){
         console.warn(error);
     }
 
-    // then save chat and return
-    await Client().SaveChat(gid, chat);
+    if (Object.keys(chat).length > 0) await Client().SaveChat(gid, chat);
 
     return chat ?? null;
 }
