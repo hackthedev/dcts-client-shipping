@@ -148,19 +148,20 @@ async function connectToServer(address) {
     let data = null;
     try {
         // test host
-        let testHost = await fetch(`${getProtocol(host)}://${host}/discover`);
+        let testHost = await fetch(`${getProtocol(host)}://${host}/discover`, {
+            signal: AbortSignal.timeout(5000)
+        });
         if (testHost.status === 200) {
             data = await testHost.json();
         } else {
-            status.innerText = "Host doesnt seem to be a DCTS server";
+            console.warn("Host doesnt seem to be a DCTS server");
         }
     } catch (e) {
-        console.warn(e)
-        status.innerText = "Cant connect to host...";
+        console.warn("Cant connect to host...", e)
     }
 
-    await Client().SaveServer(host, data || {})
-    window.location.href = `https://${host}/`;
+    await Client().SaveServer(host, data?.serverinfo ?? data ?? {})
+    window.location.href = `${getProtocol(host)}://${host}/`;
 }
 
 function showLoadingBar(){
