@@ -153,10 +153,13 @@ async function renderServersList(container, servers) {
         let address = server;
         let serverObj = servers[address];
 
-        serverObj.serverinfo = await Client().GetServer(address)?.serverinfo ?? await fetchServerInfo(address);
-
-        // do not await this. its not needed here, just updating local version
-        updateLocalServerInfo(address)
+        serverObj ??= {};
+        let hasStoredInfo = Object.keys(serverObj).length > 0;
+        if (!hasStoredInfo) {
+            let fetchedInfo = await fetchServerInfo(address);
+            if (fetchedInfo && typeof fetchedInfo === "object") Object.assign(serverObj, fetchedInfo);
+            if (fetchedInfo?.version && isLauncher()) Client().SaveServer(address, fetchedInfo);
+        }
 
         if (!serverObj || serverObj.length <= 0) {
             list.innerHTML = "<p>No servers found :(</p>"
@@ -175,12 +178,13 @@ async function renderServersList(container, servers) {
 
         let voipEnabled = serverObj?.voip ?? serverObj?.turn;
         let isHomeServer = await isLauncher() ? await Client().GetHomeServer() === address : false
-        let safeAddress = ChatTools.Sanitize.stripHTML(address);
+        let safeAddress = ChatTools.Sanitize.stripHTML(address).replace(/['"\\]/g, "");
         let bannerUrl = serverObj?.banner ?? serverObj?.home?.banner_url;
+        let safeBannerCss = encodePlainText(`url(${JSON.stringify(String(getFixedUrl(address, bannerUrl) ?? ""))})`);
         let serverAbout = serverObj?.about ?? serverObj?.home?.about;
 
         card.innerHTML = `
-             <div class="banner" style="background-image:url('${getFixedUrl(address, bannerUrl)}')">
+             <div class="banner" style="background-image:${safeBannerCss}">
                 <p class="name">${encodePlainText(truncateString(serverObj?.name || address, 25))}</p>
                 
                  <div class="features">
@@ -208,9 +212,9 @@ async function renderServersList(container, servers) {
 
         list.appendChild(card);
 
-        // if no data found fetch it async but DONT wait for it
-        if(Object.keys(serverObj?.serverinfo ?? {})?.length === 0){
+        if(hasStoredInfo){
             lazyFetchAndUpdateServerCard(address)
+            updateLocalServerInfo(address)
         }
 
         setTimeout(() => card.classList.add("reveal"), idx * 200);
@@ -335,7 +339,10 @@ async function setUnreadChatsInNav(){
     if(unreadChatsCount > 0) setChatNavBadgeCount(unreadChatsCount);
 
     // show some indicator that you have new messages
-    let inboxResult = await fetchMessengerChats(await Client().GetLastOnline());
+    let inboxResult = await fetchMessengerChats(await Client().GetLastOnline()).catch(e => {
+        console.warn("Could not fetch messenger inbox yet:", e);
+        return null;
+    });
     if(inboxResult?.inbox > 0){
         setChatNavBadgeCount(inboxResult?.inbox)
     }
@@ -413,7 +420,24 @@ function truncateString(value, length) {
     return value;
 }
 
+const sessionRequestsInFlight = new Map();
+
 async function getSessionIdFromHost(host){
+    if(!host) throw new Error("Cant get session from host")
+
+    let key = extractHost(host);
+    if (sessionRequestsInFlight.has(key)) return await sessionRequestsInFlight.get(key);
+
+    let request = getSessionIdFromHostUncached(host);
+    sessionRequestsInFlight.set(key, request);
+    try {
+        return await request;
+    } finally {
+        sessionRequestsInFlight.delete(key);
+    }
+}
+
+async function getSessionIdFromHostUncached(host){
     if(!host) throw new Error("Cant get session from host")
 
     // if session already exists, check if valid
@@ -440,7 +464,7 @@ async function getSessionIdFromHost(host){
         if(!solvedChallenge) throw new Error("couldnt get solved challenge")
 
         if(solvedChallenge?.error === null && solvedChallenge?.sessionId){
-            await Client().SaveSession(host, solvedChallenge.sessionId)
+            await Client().SaveSession(extractHost(host), solvedChallenge.sessionId)
             return solvedChallenge.sessionId;
         }
     }
@@ -454,7 +478,7 @@ async function requestSessionChallenge(host){
         headers: {
             "content-type": "application/json"
         },
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
             publicKey: await Client().GetPublicKey(),
         })
@@ -481,7 +505,7 @@ async function solveSessionChallenge(challengeData, host){
             headers: {
                 "content-type": "application/json"
             },
-            signal: AbortSignal.timeout(2000),
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
                 identifier: challengeData.identifier,
                 solution,
@@ -505,7 +529,7 @@ async function verifySessionId(host, sessionId){
         headers: {
             "content-type": "application/json"
         },
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
             sessionId,
             publicKey: await Client().GetPublicKey(),
