@@ -149,6 +149,10 @@ async function registerSocketListeners(socket) {
 
         let ownGid = await getGid();
 
+        if (!authorPublicKey || authorGid !== await Client().GenerateGid(authorPublicKey)) {
+            return console.error("Author gid does not match the author's public key, message dropped", message);
+        }
+
         // if we are the author, save under the target — otherwise save under the author
         let targetGid = message?.targetIdentifier
             ? await Client().GenerateGid(message.targetIdentifier)
