@@ -40,6 +40,73 @@ Thanks to the signing features and verification its also impossible to edit mess
 
 
 
+## Building from source
+
+The client is built with Rust and [Tauri 2](https://tauri.app). Everything lives in `app/`: the desktop client (Windows, Linux, macOS) and the Android and iOS apps.
+
+You need Rust, Node.js and on Linux the [Tauri dependencies](https://tauri.app/start/prerequisites/).
+
+```bash
+cd app
+npm install
+cargo run                # dev build
+npx tauri build          # release build + installer
+cargo test --lib         # unit tests
+```
+
+The compat tests in `app/tests/compat` check crypto and storage against the original Node code (`npm install && npm test` in that folder).
+
+Data is stored in `Documents/dcts` like before, so existing profiles keep working. `DCTS_DATA_DIR` sets a different folder.
+
+### Android
+
+Needs the Android SDK, NDK and a JDK. The Android project in `app/gen/android` is checked in, so don't run `tauri android init` again.
+
+```bash
+cd app
+npx tauri android dev
+npx tauri android build --apk
+```
+
+To sign release builds, create `app/gen/android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses the `ANDROID_KEYSTORE_*` secrets for this.
+
+New DMs and mentions also arrive while the app is in the background. A foreground service keeps the app alive and the home server is checked every 20 seconds.
+
+### iOS
+
+Needs a Mac with Xcode.
+
+```bash
+cd app
+npx tauri ios init
+npx tauri ios dev
+npx tauri ios build
+```
+
+iOS pauses apps in the background, so new messages show up once you open the app.
+
+### Changes from the Electron client
+
+The client stays compatible with the old one: same keys, signatures, encryption and file layout. Other changes:
+
+- Server pages can't call sensitive functions like `ExportKey` anymore, and links open in your normal browser.
+- Chat, message and server ids are validated before they are used as file names.
+- A broken `privatekey.json` gets backed up instead of overwritten.
+- The key export QR code works again.
+- Logging in to the same server several times at once no longer fails.
+- Incoming DMs are checked against the sender's public key.
+- Server descriptions and banners are sanitized.
+- Empty messages can't be sent anymore.
+- Longer network timeouts for mobile connections.
+- The default server card shows its info on first start.
+- Server mentions show up in the chat list again.
+
+
+
+------
+
+
+
 ## Potential issues
 
 You may get a few warning messages when trying to launch the client because from your computers point of view, the client is unknown and untrusted. You may see an option like `Show More` and a button will appear with `Run anyway` or similar.
