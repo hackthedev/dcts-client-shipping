@@ -102,15 +102,15 @@ jobs:
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
 
-      - name: Build signed release (APK + AAB)
+      - name: Build release APK + AAB
         if: env.HAS_KEYSTORE == 'true'
-        run: npx tauri android build --apk --aab
+        run: npx tauri android build --apk --aab --target aarch64 --target armv7 --target x86_64
         env:
           NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
 
-      - name: Build debug APK (no keystore configured)
+      - name: Build release APK (debug key, no keystore configured)
         if: env.HAS_KEYSTORE != 'true'
-        run: npx tauri android build --debug --apk
+        run: npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
         env:
           NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
 
@@ -121,6 +121,7 @@ jobs:
           gh release upload "$TAG" "${files[@]}" --clobber
 
   ios:
+    if: false
     runs-on: macos-latest
 
     defaults:

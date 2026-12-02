@@ -56,11 +56,16 @@ android {
             }
         }
         getByName("release") {
-            if (keystoreProperties.containsKey("storeFile")) {
-                signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (keystoreProperties.containsKey("storeFile")) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             optimization {
                enable = true
+            }
+            packaging {
+                jniLibs.useLegacyPackaging = true
             }
             proguardFiles(
                 *fileTree(".") {

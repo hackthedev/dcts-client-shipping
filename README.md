@@ -68,7 +68,7 @@ npx tauri android dev
 npx tauri android build --apk
 ```
 
-To sign release builds, create `app/gen/android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses the `ANDROID_KEYSTORE_*` secrets for this.
+To sign release builds, create `app/gen/android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses the `ANDROID_KEYSTORE_*` secrets for this. Without a keystore the release APK is signed with the debug key.
 
 New DMs and mentions also arrive while the app is in the background. A foreground service keeps the app alive and the home server is checked every 20 seconds.
 
