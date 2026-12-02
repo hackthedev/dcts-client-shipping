@@ -1,4 +1,4 @@
-name: Electron Multi-OS Build
+name: Build (desktop, Android, iOS)
 
 on:
   push:
@@ -6,31 +6,171 @@ on:
   pull_request:
 
 jobs:
-  build:
+  desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
 
     runs-on: ${{ matrix.os }}
 
+    defaults:
+      run:
+        working-directory: app
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - run: npm ci
-        working-directory: electron
 
-      - run: npm install electron --no-save
-        working-directory: electron
+      - name: Unit tests
+        run: cargo test --lib
 
-      - run: npm run build
-        working-directory: electron
+      - name: Compatibility tests against the original Node implementation
+        working-directory: app/tests/compat
+        run: |
+          npm install
+          npm test
+
+      - name: Build bundles
+        run: npx tauri build
 
       - uses: actions/upload-artifact@v4
         with:
           name: dcts-${{ matrix.os }}
-          path: electron/dist/
+          path: |
+            app/target/release/bundle/nsis/*.exe
+            app/target/release/bundle/appimage/*.AppImage
+            app/target/release/bundle/deb/*.deb
+            app/target/release/bundle/dmg/*.dmg
+          if-no-files-found: ignore
+
+  android:
+    runs-on: ubuntu-22.04
+
+    defaults:
+      run:
+        working-directory: app
+
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: sdkmanager --install "ndk;28.2.13676358"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      - name: Set up release signing
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          cat > gen/android/keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+
+      - name: Build signed release (APK + AAB)
+        if: env.HAS_KEYSTORE == 'true'
+        run: npx tauri android build --apk --aab
+        env:
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+
+      - name: Build debug APK (no keystore configured)
+        if: env.HAS_KEYSTORE != 'true'
+        run: npx tauri android build --debug --apk
+        env:
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dcts-android
+          path: |
+            app/gen/android/app/build/outputs/apk/**/*.apk
+            app/gen/android/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+
+    defaults:
+      run:
+        working-directory: app
+
+    env:
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci
+
+      - name: Compile for iOS
+        run: |
+          cargo build --lib --release --target aarch64-apple-ios
+          cargo build --lib --target aarch64-apple-ios-sim
+
+      - name: Generate Xcode project
+        run: npx tauri ios init --ci
+
+      - name: Build IPA
+        if: env.APPLE_DEVELOPMENT_TEAM != ''
+        run: npx tauri ios build
+
+      - uses: actions/upload-artifact@v4
+        if: env.APPLE_DEVELOPMENT_TEAM != ''
+        with:
+          name: dcts-ios
+          path: app/gen/apple/build/**/*.ipa
+          if-no-files-found: ignore
