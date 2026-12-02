@@ -161,6 +161,7 @@ jobs:
           cargo build --lib --target aarch64-apple-ios-sim
 
       - name: Generate Xcode project
+        if: env.APPLE_DEVELOPMENT_TEAM != ''
         run: npx tauri ios init --ci
 
       - name: Build IPA
