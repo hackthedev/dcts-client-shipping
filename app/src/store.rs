@@ -31,6 +31,19 @@ fn io_err(e: std::io::Error, op: &str, path: &Path) -> String {
     format!("{e}, {op} '{}'", path.display())
 }
 
+fn list_names(path: &Path, keep: impl Fn(&fs::DirEntry) -> bool) -> Result<Vec<String>> {
+    #[allow(unused_mut)]
+    let mut names: Vec<String> = fs::read_dir(path)
+        .map_err(|e| io_err(e, "scandir", path))?
+        .filter_map(|e| e.ok())
+        .filter(|e| keep(e))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    #[cfg(unix)]
+    names.sort();
+    Ok(names)
+}
+
 fn read_json(path: &Path) -> Result<Value> {
     let raw = fs::read_to_string(path).map_err(|e| io_err(e, "open", path))?;
     serde_json::from_str(&raw).map_err(|e| format!("{e} in JSON at '{}'", path.display()))
@@ -332,11 +345,7 @@ impl Store {
     pub fn get_chats(&mut self) -> Result<Value> {
         let root = self.chats_root();
         fs::create_dir_all(&root).map_err(|e| io_err(e, "mkdir", &root))?;
-        let ids: Vec<String> = fs::read_dir(&root)
-            .map_err(|e| io_err(e, "scandir", &root))?
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let ids = list_names(&root, |_| true)?;
 
         let mut chats = Map::new();
         for id in ids {
@@ -429,12 +438,7 @@ impl Store {
             Some(v) => jsjson::truthy(Some(v)),
         };
 
-        let names: Vec<String> = fs::read_dir(&messages_path)
-            .map_err(|e| io_err(e, "scandir", &messages_path))?
-            .filter_map(|e| e.ok())
-            .filter(|e| e.path().is_file())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let names = list_names(&messages_path, |e| e.path().is_file())?;
 
         let mut list: Vec<(String, f64, Value)> = Vec::new();
         for name in names {
@@ -626,12 +630,9 @@ impl Store {
             out.insert("chat.dcts.community".into(), Value::Object(Map::new()));
             return Ok(Value::Object(out));
         }
-        let names: Vec<String> = fs::read_dir(&root)
-            .map_err(|e| io_err(e, "scandir", &root))?
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let names = list_names(&root, |e| {
+            e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+        })?;
         for name in names {
             let Some(id) = decode_uri_component(&name) else {
                 log::warn!("skipping server folder with invalid name {name:?}");
