@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dcts-call"
+description = "Enables the dcts_call command without any pre-configured scope."
+commands.allow = ["dcts_call"]
+
+[[permission]]
+identifier = "deny-dcts-call"
+description = "Denies the dcts_call command without any pre-configured scope."
+commands.deny = ["dcts_call"]

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+
+    <key>NSMicrophoneUsageDescription</key>
+    <string>DCTS uses the microphone for voice chats on servers you join.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>DCTS uses the camera for video chats on servers you join.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>DCTS lets you pick images to send in chats or use as profile picture.</string>
+
+    <key>UIStatusBarStyle</key>
+    <string>UIStatusBarStyleLightContent</string>
+</dict>
+</plist>

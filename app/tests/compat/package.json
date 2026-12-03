@@ -1,0 +1,12 @@
+{
+  "name": "dcts-rust-compat-tests",
+  "private": true,
+  "type": "module",
+  "description": "Checks the Rust port against the original Node implementation (dsync-sign + the old Electron settings.js)",
+  "scripts": {
+    "test": "cargo build --manifest-path ../../Cargo.toml --example compat && node crypto-compat.mjs ../../target/debug/examples/compat && node store-compat.mjs ../../target/debug/examples/compat"
+  },
+  "dependencies": {
+    "@hackthedev/dsync-sign": "1.0.15"
+  }
+}
