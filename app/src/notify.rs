@@ -131,15 +131,6 @@ pub fn show_plain(_app: &AppHandle, title: &str, text: &str) {
 
 #[cfg(target_os = "android")]
 fn android_notify(title: &str, text: &str) -> Result<(), String> {
-    call_static_java(
-        "com.dcts.client.InboxService",
-        "notifyMessage",
-        &[title, text],
-    )
-}
-
-#[cfg(target_os = "android")]
-pub(crate) fn call_static_java(class: &str, method: &str, args: &[&str]) -> Result<(), String> {
     use jni::objects::{JClass, JObject, JValue};
     let ctx = ndk_context::android_context();
     let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
@@ -150,7 +141,7 @@ pub(crate) fn call_static_java(class: &str, method: &str, args: &[&str]) -> Resu
         let loader = env
             .call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
             .l()?;
-        let name = env.new_string(class)?;
+        let name = env.new_string("com.dcts.client.InboxService")?;
         let class: JClass = env
             .call_method(
                 &loader,
@@ -160,17 +151,18 @@ pub(crate) fn call_static_java(class: &str, method: &str, args: &[&str]) -> Resu
             )?
             .l()?
             .into();
-        let mut strings = Vec::with_capacity(args.len());
-        for a in args {
-            strings.push(env.new_string(a)?);
-        }
-        let mut values = vec![JValue::Object(&context)];
-        values.extend(strings.iter().map(|s| JValue::Object(s)));
-        let sig = format!(
-            "(Landroid/content/Context;{})V",
-            "Ljava/lang/String;".repeat(args.len())
-        );
-        env.call_static_method(&class, method, sig, &values)?;
+        let title = env.new_string(title)?;
+        let text = env.new_string(text)?;
+        env.call_static_method(
+            &class,
+            "notifyMessage",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            &[
+                JValue::Object(&context),
+                JValue::Object(&title),
+                JValue::Object(&text),
+            ],
+        )?;
         Ok(())
     })();
     if result.is_err() && env.exception_check().unwrap_or(false) {

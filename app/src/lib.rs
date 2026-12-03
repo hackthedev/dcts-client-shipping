@@ -7,6 +7,7 @@ mod localserver;
 mod notify;
 pub mod sio;
 pub mod store;
+#[cfg(desktop)]
 mod updater;
 #[cfg(windows)]
 mod webview_win;
@@ -118,6 +119,7 @@ pub fn run() {
 
             gpu::prepare(&state);
             window::create_main(app.handle(), &state)?;
+            #[cfg(desktop)]
             updater::start(app.handle().clone(), state.clone());
 
             #[cfg(mobile)]

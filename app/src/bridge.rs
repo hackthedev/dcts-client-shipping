@@ -71,6 +71,21 @@ pub const EXPOSED: &[&str] = &[
     "devserver",
 ];
 
+const DESKTOP_ONLY: &[&str] = &[
+    "GetUpdateStatus",
+    "InstallUpdate",
+    "RestartApp",
+    "SetAutoUpdate",
+];
+
+pub fn is_exposed(name: &str) -> bool {
+    EXPOSED.contains(&name) && (cfg!(desktop) || !DESKTOP_ONLY.contains(&name))
+}
+
+pub fn exposed_names() -> Vec<&'static str> {
+    EXPOSED.iter().copied().filter(|n| is_exposed(n)).collect()
+}
+
 const REMOTE_ALLOWED: &[&str] = &[
     "DecryptData",
     "EncryptData",
@@ -196,7 +211,7 @@ pub async fn dcts_call(
         return val(Value::String(qr_svg(&text)?));
     }
 
-    if !EXPOSED.contains(&name.as_str()) {
+    if !is_exposed(&name) {
         return Err(format!("window.dcts.{name} is not a function"));
     }
     if !local && !REMOTE_ALLOWED.contains(&name.as_str()) {
@@ -237,7 +252,9 @@ pub async fn dcts_call(
             crate::gpu::apply(&webview, on);
             return val(crate::gpu::status(&state));
         }
+        #[cfg(desktop)]
         "GetUpdateStatus" => return val(crate::updater::status(&app, &state)),
+        #[cfg(desktop)]
         "SetAutoUpdate" => {
             let on = match args.get(0) {
                 Some(Value::Bool(b)) => *b,
@@ -249,16 +266,13 @@ pub async fn dcts_call(
             }
             return val(crate::updater::status(&app, &state));
         }
+        #[cfg(desktop)]
         "InstallUpdate" => {
-            crate::updater::install_now(&app, &state).await?;
+            crate::updater::install_now(&app)?;
             return ret_undef();
         }
-        "RestartApp" => {
-            #[cfg(desktop)]
-            app.restart();
-            #[cfg(mobile)]
-            return ret_undef();
-        }
+        #[cfg(desktop)]
+        "RestartApp" => app.restart(),
         _ => {}
     }
 

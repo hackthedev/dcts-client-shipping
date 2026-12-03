@@ -1,4 +1,4 @@
-use crate::bridge::{SharedState, EXPOSED};
+use crate::bridge::{exposed_names, SharedState};
 #[cfg(desktop)]
 use serde_json::{json, Value};
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindowBuilder};
@@ -20,7 +20,7 @@ pub const RESUME_SCRIPT: &str = r#"(function () {
 const BOUNDS_KEY: &str = "window.bounds";
 
 fn bridge_script() -> String {
-    let names = serde_json::to_string(EXPOSED).unwrap();
+    let names = serde_json::to_string(&exposed_names()).unwrap();
     include_str!("bridge.js").replace("__DCTS_NAMES__", &names)
 }
 

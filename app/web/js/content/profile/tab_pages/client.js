@@ -27,16 +27,12 @@ async function loadClientSettings() {
     if (hasUpdates) {
         let update = await Client().GetUpdateStatus();
         let version = ChatTools.Sanitize.stripHTML(update?.version ?? "");
-        let description = update?.supported
-            ? `Installs new versions automatically.<br>Current version: <span class="highlight">${version}</span>`
-            : `Not available on this platform.<br>Current version: <span class="highlight">${version}</span>`;
+        let description = `Installs new versions automatically.<br>Current version: <span class="highlight">${version}</span>`;
 
         getTabContentPage().insertAdjacentElement(
             "beforeend",
             JsonEditor.getSettingElement(!!update?.enabled, "Automatic updates", description, async (value) => {
                 await Client().SetAutoUpdate(!!value);
-            }, {
-                disabled: !update?.supported,
             })
         );
     }
@@ -63,19 +59,16 @@ function showClientUpdatePrompt(version) {
     if (clientUpdatePromptShown || typeof customPrompts === "undefined") return;
     clientUpdatePromptShown = true;
 
-    let isMobile = /Android/i.test(navigator.userAgent);
     customPrompts.showConfirm({
             title: "Update available",
-            text: isMobile
-                ? `<p>DCTS ${ChatTools.Sanitize.stripHTML(version)} is available.</p>`
-                : `<p>DCTS ${ChatTools.Sanitize.stripHTML(version)} is ready. It will be installed the next time you close the app.</p>`
+            text: `<p>DCTS ${ChatTools.Sanitize.stripHTML(version)} is ready. It will be installed the next time you close the app.</p>`
         },
         [
-            [isMobile ? "Install" : "Restart now", "success"],
+            ["Restart now", "success"],
             ["Later", null]
         ],
         async (value) => {
-            if (value === "install" || value === "restart now") {
+            if (value === "restart now") {
                 try {
                     await Client().InstallUpdate();
                 } catch (e) {
