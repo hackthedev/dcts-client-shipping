@@ -31,6 +31,7 @@ pub const EXPOSED: &[&str] = &[
     "GetChatMessage",
     "GetChatMessages",
     "GetChats",
+    "GetHardwareAcceleration",
     "GetHomeServer",
     "GetLastOnline",
     "GetLocalServerAddress",
@@ -41,15 +42,20 @@ pub const EXPOSED: &[&str] = &[
     "GetSession",
     "GetSignature",
     "GetUnreadChats",
+    "GetUpdateStatus",
     "GetUserBanner",
     "GetUserConsistentSettings",
     "GetUserIcon",
+    "InstallUpdate",
     "NavigateHome",
+    "RestartApp",
     "SaveChat",
     "SaveChatMessage",
     "SaveServer",
     "SaveSession",
     "SetAlias",
+    "SetAutoUpdate",
+    "SetHardwareAcceleration",
     "SetHomeServer",
     "SetLastOnline",
     "SetNickname",
@@ -218,6 +224,39 @@ pub async fn dcts_call(
         }
         "devserver" => {
             navigate(&webview, "http://localhost:2051")?;
+            return ret_undef();
+        }
+        "GetHardwareAcceleration" => return val(crate::gpu::status(&state)),
+        "SetHardwareAcceleration" => {
+            let on = match args.get(0) {
+                Some(Value::Bool(b)) => *b,
+                _ => return Err("Bool not set".into()),
+            };
+            crate::gpu::set(&state, on)?;
+            #[cfg(target_os = "android")]
+            crate::gpu::apply(&webview, on);
+            return val(crate::gpu::status(&state));
+        }
+        "GetUpdateStatus" => return val(crate::updater::status(&app, &state)),
+        "SetAutoUpdate" => {
+            let on = match args.get(0) {
+                Some(Value::Bool(b)) => *b,
+                _ => return Err("Bool not set".into()),
+            };
+            crate::updater::set_enabled(&state, on)?;
+            if on {
+                crate::updater::check_soon(app.clone(), state.clone());
+            }
+            return val(crate::updater::status(&app, &state));
+        }
+        "InstallUpdate" => {
+            crate::updater::install_now(&app, &state).await?;
+            return ret_undef();
+        }
+        "RestartApp" => {
+            #[cfg(desktop)]
+            app.restart();
+            #[cfg(mobile)]
             return ret_undef();
         }
         _ => {}

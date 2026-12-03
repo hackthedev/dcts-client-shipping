@@ -40,6 +40,9 @@ pub fn create_main(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
         .initialization_script(bridge_script())
         .devtools(true);
 
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(&crate::gpu::browser_args(state));
+
     #[cfg(desktop)]
     let builder = builder
         .title("DCTS")
@@ -66,6 +69,8 @@ pub fn create_main(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
         let _ = win.show();
         register_bounds_persistence(&win, state.clone());
     }
+    #[cfg(target_os = "android")]
+    crate::gpu::apply(win.as_ref(), crate::gpu::enabled(state));
     #[cfg(mobile)]
     let _ = (win, state);
     Ok(())

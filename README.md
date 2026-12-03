@@ -58,6 +58,14 @@ The compat tests in `app/tests/compat` check crypto and storage against the orig
 
 Data is stored in `Documents/dcts` like before, so existing profiles keep working. `DCTS_DATA_DIR` sets a different folder.
 
+### Releases and updates
+
+Publishing a GitHub release builds all apps and attaches them to the release. The version is taken from the tag, so tag releases like `v1.5.0`.
+
+The desktop app checks for new releases on start and every 6 hours, downloads them in the background and installs them when you restart or close it. The Android app asks before it downloads and installs a new APK. Both can be turned off under Account → Client.
+
+Updates are signed. The release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has one). The public key is in `app/tauri.conf.json`. A local `npx tauri build` needs `TAURI_SIGNING_PRIVATE_KEY` set as well.
+
 ### Android
 
 Needs the Android SDK, NDK and a JDK. The Android project in `app/gen/android` is checked in, so don't run `tauri android init` again.
@@ -68,7 +76,7 @@ npx tauri android dev
 npx tauri android build --apk
 ```
 
-To sign release builds, create `app/gen/android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses the `ANDROID_KEYSTORE_*` secrets for this. Without a keystore the release APK is signed with the debug key.
+To sign release builds, create `app/gen/android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. CI uses the `ANDROID_KEYSTORE_*` secrets for this. Without a keystore the release APK is signed with a debug key that changes with every CI run, so in-app updates only work once a keystore is set up.
 
 New DMs and mentions also arrive while the app is in the background. A foreground service keeps the app alive and the home server is checked every 20 seconds.
 

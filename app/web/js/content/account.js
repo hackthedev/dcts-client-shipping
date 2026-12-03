@@ -117,6 +117,7 @@ async function loadAccount(host, identifier){
                 <div class="tabs">
                     <a href="#" id="account" class="selected" onclick="loadAccountTabPageContent('account')">${Icon.display("account")} Account</a>
                     <a href="#" id="export" class="" onclick="loadAccountTabPageContent('export')">${Icon.display("info")} Export</a>
+                    <a href="#" id="client" class="" onclick="loadAccountTabPageContent('client')">${Icon.display("server")} Client</a>
                     
                 </div>
             </div>
@@ -196,6 +197,7 @@ async function loadAccountTabPageContent(page){
     if(!page) return selectPage(loadAccountProfileSettings)
     if(page === "account") return selectPage(loadAccountProfileSettings);
     if(page === "export") return selectPage(loadExportOptions);
+    if(page === "client") return selectPage(loadClientSettings);
     selectPage(clearProfileTabContentHTML)
 
     async function selectPage(callback){

@@ -46,14 +46,18 @@ jobs:
 
       - run: npm ci
 
-      - name: Build bundles
-        run: npx tauri build
+      - name: Set version from tag
+        run: node -e "const f='tauri.conf.json',c=require('./'+f);c.version=process.env.TAG.replace(/^v/,'');require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
 
-      - name: Upload to release
-        run: |
-          shopt -s nullglob
-          files=(target/release/bundle/nsis/*.exe target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb target/release/bundle/dmg/*.dmg)
-          gh release upload "$TAG" "${files[@]}" --clobber
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          releaseId: ${{ github.event.release.id }}
 
   android:
     runs-on: ubuntu-22.04
@@ -90,6 +94,9 @@ jobs:
           node-version: 22
 
       - run: npm ci
+
+      - name: Set version from tag
+        run: node -e "const f='tauri.conf.json',c=require('./'+f);c.version=process.env.TAG.replace(/^v/,'');require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
 
       - name: Set up release signing
         if: env.HAS_KEYSTORE == 'true'

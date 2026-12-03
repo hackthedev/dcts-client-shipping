@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DCTS Chat",
-  "version": "1.0.3",
+  "version": "1.4.5",
   "identifier": "com.dcts.client",
   "build": {
     "frontendDist": "./web"
@@ -43,6 +43,18 @@
     },
     "iOS": {
       "minimumSystemVersion": "14.0"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU0NEQ4N0YzNDQ4NkZBRUQKUldUdCtvWkU4NGROVkRwekJTNkUxSWlHcENJejIyOHNmV3EzcWNsUWg0WnJEUUhiRUZlWGh5WnoK",
+      "endpoints": [
+        "https://github.com/hackthedev/dcts-client-shipping/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

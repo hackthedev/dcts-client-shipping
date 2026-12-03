@@ -1,11 +1,13 @@
 pub mod background;
 pub mod bridge;
 pub mod crypto;
+mod gpu;
 pub mod jsjson;
 mod localserver;
 mod notify;
 pub mod sio;
 pub mod store;
+mod updater;
 #[cfg(windows)]
 mod webview_win;
 mod window;
@@ -48,6 +50,8 @@ pub fn run() {
     );
 
     let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_notification::init());
 
@@ -112,7 +116,9 @@ pub fn run() {
                 }
             });
 
+            gpu::prepare(&state);
             window::create_main(app.handle(), &state)?;
+            updater::start(app.handle().clone(), state.clone());
 
             #[cfg(mobile)]
             background::start_loop(app.handle().clone(), state.clone(), in_background.clone());
@@ -134,6 +140,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building DCTS")
         .run(|_app, _event| {
+            #[cfg(desktop)]
+            if let tauri::RunEvent::Exit = _event {
+                updater::install_on_exit();
+            }
             #[cfg(target_os = "android")]
             if let tauri::RunEvent::ExitRequested { api, code, .. } = _event {
                 if code.is_none() {
