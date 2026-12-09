@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-notification-check",
+  "description": "tauri-plugin-notification injects a shim that asks whether notifications are allowed on every page load. Only that read-only check is allowed; pages can not post notifications themselves.",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://*", "https://*", "http://*:*", "https://*:*"]
+  },
+  "permissions": ["notification:allow-is-permission-granted"]
+}
