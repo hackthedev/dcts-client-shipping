@@ -857,6 +857,7 @@ dependencies = [
  "tiny_http",
  "tokio",
  "tokio-tungstenite",
+ "webkit2gtk",
  "webview2-com",
  "windows",
 ]

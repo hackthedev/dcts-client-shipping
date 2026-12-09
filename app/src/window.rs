@@ -62,6 +62,8 @@ pub fn create_main(app: &AppHandle, state: &SharedState) -> tauri::Result<()> {
 
     #[cfg(windows)]
     crate::webview_win::install(&win);
+    #[cfg(target_os = "linux")]
+    crate::media::enable(&win);
 
     #[cfg(desktop)]
     {

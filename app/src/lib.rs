@@ -4,6 +4,7 @@ pub mod crypto;
 mod gpu;
 pub mod jsjson;
 mod localserver;
+mod media;
 mod notify;
 pub mod sio;
 pub mod store;
@@ -50,7 +51,8 @@ pub fn run() {
             ),
     );
 
-    let builder = tauri::Builder::default();
+    let builder =
+        tauri::Builder::default().on_permission_request(|_, kind| media::permission(kind));
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]

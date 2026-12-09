@@ -45,7 +45,10 @@ pub fn prepare(state: &AppState) {
 
 #[cfg(windows)]
 pub fn browser_args(state: &AppState) -> String {
-    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    let mut args = format!(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {}",
+        crate::media::BROWSER_ARGS
+    );
     if !enabled(state) {
         args.push_str(" --disable-gpu --disable-gpu-compositing");
     }
