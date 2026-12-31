@@ -84,7 +84,8 @@ function getFixedUrl(host, url) {
     if (!host || !url) return null;
 
     const base = `${getProtocol(host)}://${host}`;
-    const cleanUrl = String(url).trim();
+    // older servers still return the extension
+    const cleanUrl = String(url).trim().replace(/^(\/upload\/[a-f0-9]{64})\.[a-z0-9_-]+$/i, "$1");
 
     if (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
         return cleanUrl;
