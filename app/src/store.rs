@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Url;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -61,6 +62,36 @@ pub fn safe_component(what: &str, v: &str) -> Result<String> {
         return Err(format!("invalid {what}: {v:?}"));
     }
     Ok(v.to_string())
+}
+
+fn fav_gif_url(url: &str) -> Result<String> {
+    let parsed = Url::parse(url).map_err(|e| format!("invalid gif url: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(format!("invalid gif url: {url:?}"));
+    }
+    Ok(parsed.to_string())
+}
+
+// any server can write these and every other server reads them, so only keep known fields
+fn fav_gif_info(info: Option<&Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    let Some(Value::Object(info)) = info else {
+        return out;
+    };
+    for key in ["fileHash", "host", "name", "title", "tags", "query"] {
+        if let Some(Value::String(s)) = info.get(key) {
+            out.insert(key.into(), Value::String(s.clone()));
+        }
+    }
+    for key in ["isSensitive", "isNSFW"] {
+        if let Some(v) = info.get(key) {
+            out.insert(key.into(), Value::Bool(jsjson::truthy(Some(v))));
+        }
+    }
+    out
 }
 
 pub struct Store {
@@ -661,6 +692,58 @@ impl Store {
         }
         Ok(())
     }
+
+    fn fav_gifs_path(&self) -> PathBuf {
+        self.app_data_dir.join("favgifs.json")
+    }
+
+    pub fn get_fav_gifs(&self) -> Result<Vec<Value>> {
+        let path = self.fav_gifs_path();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        // the web client removes gifs that are missing here, so never pretend the list is empty
+        match read_json(&path)? {
+            Value::Array(gifs) => Ok(gifs),
+            _ => Err("favgifs.json is unreadable, not overwriting it".into()),
+        }
+    }
+
+    fn write_fav_gifs(&self, gifs: Vec<Value>) -> Result<()> {
+        let path = self.fav_gifs_path();
+        let tmp = path.with_extension("json.tmp");
+        write_json(&tmp, &Value::Array(gifs), "  ")?;
+        fs::rename(&tmp, &path).map_err(|e| io_err(e, "rename", &path))
+    }
+
+    pub fn save_fav_gif(&mut self, url: &str, info: Option<&Value>) -> Result<()> {
+        let url = fav_gif_url(url)?;
+        let mut gifs = self.get_fav_gifs()?;
+        let index = match gifs.iter().position(|g| g["url"] == url.as_str()) {
+            Some(i) => i,
+            None => {
+                let mut gif = Map::new();
+                gif.insert("url".into(), Value::String(url));
+                gifs.push(Value::Object(gif));
+                gifs.len() - 1
+            }
+        };
+        if let Some(gif) = gifs[index].as_object_mut() {
+            gif.extend(fav_gif_info(info));
+        }
+        self.write_fav_gifs(gifs)
+    }
+
+    pub fn delete_fav_gif(&mut self, url: &str) -> Result<()> {
+        let url = fav_gif_url(url)?;
+        let mut gifs = self.get_fav_gifs()?;
+        let count = gifs.len();
+        gifs.retain(|g| g["url"] != url.as_str());
+        if gifs.len() == count {
+            return Ok(());
+        }
+        self.write_fav_gifs(gifs)
+    }
 }
 
 pub fn id_string(v: Option<&Value>) -> Option<String> {
@@ -754,6 +837,63 @@ mod tests {
         s.set_home_server(json!("localhost:2052")).unwrap();
         s.delete_server("localhost:2052").unwrap();
         assert_eq!(s.get_home_server(), Value::Null);
+    }
+
+    #[test]
+    fn fav_gifs() {
+        let (d, mut s) = store();
+        assert!(s.get_fav_gifs().unwrap().is_empty());
+
+        s.save_fav_gif("https://a.b/1.gif", None).unwrap();
+        s.save_fav_gif(
+            "https://a.b/2.gif",
+            Some(
+                &json!({"url": "https://evil/", "isNSFW": 1, "host": null, "tags": "cat", "x": {}}),
+            ),
+        )
+        .unwrap();
+        // storing it again doesn't duplicate it or drop the known info
+        s.save_fav_gif("https://a.b/2.gif", None).unwrap();
+
+        let s2 = Store::init(d.path().to_path_buf()).unwrap();
+        assert_eq!(
+            s2.get_fav_gifs().unwrap(),
+            vec![
+                json!({"url": "https://a.b/1.gif"}),
+                json!({"url": "https://a.b/2.gif", "tags": "cat", "isNSFW": true}),
+            ]
+        );
+
+        s.delete_fav_gif("https://a.b/1.gif").unwrap();
+        s.delete_fav_gif("https://a.b/missing.gif").unwrap();
+        assert_eq!(s.get_fav_gifs().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn invalid_fav_gif_urls_are_rejected() {
+        let (_d, mut s) = store();
+        for url in [
+            "",
+            "1.gif",
+            "javascript:alert(1)",
+            "file:///c:/1.gif",
+            "https://u:p@a.b/1.gif",
+        ] {
+            assert!(s.save_fav_gif(url, None).is_err(), "{url}");
+        }
+        assert!(s.get_fav_gifs().unwrap().is_empty());
+    }
+
+    #[test]
+    fn unreadable_fav_gifs_are_kept() {
+        let (d, mut s) = store();
+        let path = d.path().join("favgifs.json");
+        for broken in ["[{", "{}"] {
+            fs::write(&path, broken).unwrap();
+            assert!(s.get_fav_gifs().is_err());
+            assert!(s.save_fav_gif("https://a.b/1.gif", None).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+        }
     }
 
     #[test]

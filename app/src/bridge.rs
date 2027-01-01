@@ -18,6 +18,7 @@ pub type SharedState = Arc<AppState>;
 pub const EXPOSED: &[&str] = &[
     "DecryptData",
     "DeleteChat",
+    "DeleteFavGif",
     "DeleteServer",
     "DeleteSession",
     "EncryptData",
@@ -41,6 +42,7 @@ pub const EXPOSED: &[&str] = &[
     "GetServers",
     "GetSession",
     "GetSignature",
+    "GetStoredFavGifs",
     "GetUnreadChats",
     "GetUpdateStatus",
     "GetUserBanner",
@@ -66,6 +68,7 @@ pub const EXPOSED: &[&str] = &[
     "ShowNotification",
     "SignJson",
     "SignString",
+    "StoreFavGif",
     "VerifyJson",
     "VerifyString",
     "devserver",
@@ -88,6 +91,7 @@ pub fn exposed_names() -> Vec<&'static str> {
 
 const REMOTE_ALLOWED: &[&str] = &[
     "DecryptData",
+    "DeleteFavGif",
     "EncryptData",
     "GenerateGid",
     "GetAlias",
@@ -98,6 +102,7 @@ const REMOTE_ALLOWED: &[&str] = &[
     "GetServer",
     "GetServers",
     "GetSignature",
+    "GetStoredFavGifs",
     "GetUserBanner",
     "GetUserConsistentSettings",
     "GetUserIcon",
@@ -109,6 +114,7 @@ const REMOTE_ALLOWED: &[&str] = &[
     "ShowNotification",
     "SignJson",
     "SignString",
+    "StoreFavGif",
     "VerifyJson",
     "VerifyString",
 ];
@@ -510,6 +516,18 @@ fn dispatch_sync(state: &AppState, name: &str, mut a: Args) -> std::result::Resu
             let id = a.id(0).filter(|s| !s.is_empty()).ok_or("id is required")?;
             let session = a.take(1).unwrap_or(Value::Null);
             lock(state).save_session(&id, session)?;
+            ret_undef()
+        }
+
+        "DeleteFavGif" => {
+            let url = a.string(0, "gifUrl")?;
+            lock(state).delete_fav_gif(&url)?;
+            ret_undef()
+        }
+        "GetStoredFavGifs" => val(Value::Array(lock(state).get_fav_gifs()?)),
+        "StoreFavGif" => {
+            let url = a.string(0, "gifUrl")?;
+            lock(state).save_fav_gif(&url, a.get(1))?;
             ret_undef()
         }
 
